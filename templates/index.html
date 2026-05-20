@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aegis — Satellite Telemetry Anomaly Detection</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<!-- ── Header ──────────────────────────────────────────────────── -->
+<header class="app-header">
+  <button class="logo" onclick="resetToHome()" title="Back to home">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M4.93 4.93l4.24 4.24M14.83 14.83l4.24 4.24M14.83 9.17l4.24-4.24M4.93 19.07l4.24-4.24"/>
+      <path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>
+    </svg>
+    Aegis
+  </button>
+
+  <div class="header-status" id="header-live-badge" style="display:none">
+    <span class="live-badge"><span class="live-dot"></span>Live</span>
+  </div>
+
+  <div style="margin-left:auto;display:flex;align-items:center;gap:0.75rem">
+    <span class="header-status" id="header-status-text">
+      <span class="dot"></span>Ready
+    </span>
+    <div class="notif-wrapper">
+      <button class="notif-btn" id="notif-btn" onclick="toggleNotifPanel()" title="Alert settings">
+        🔔<span class="notif-badge hidden" id="notif-badge"></span>
+      </button>
+      <div class="notif-panel hidden" id="notif-panel">
+        <div class="notif-panel-title">Alert Settings</div>
+        <label class="notif-row">
+          <span>Enable alerts</span>
+          <div class="toggle-switch">
+            <input type="checkbox" id="notif-master" onchange="saveNotifSettings()">
+            <div class="toggle-track"><span class="toggle-thumb"></span></div>
+          </div>
+        </label>
+        <div class="notif-sub" id="notif-sub">
+          <div class="notif-sub-title">Notify me for</div>
+          <label class="notif-check">
+            <input type="checkbox" id="notif-high" onchange="saveNotifSettings()">
+            <span style="color:var(--red)">●</span> High severity
+          </label>
+          <label class="notif-check">
+            <input type="checkbox" id="notif-medium" onchange="saveNotifSettings()">
+            <span style="color:var(--yellow)">●</span> Medium severity
+          </label>
+          <label class="notif-check">
+            <input type="checkbox" id="notif-low" onchange="saveNotifSettings()">
+            <span style="color:var(--accent)">●</span> Low severity
+          </label>
+          <div style="margin-top:0.85rem">
+            <div class="notif-sub-title">Browser notifications</div>
+            <button class="btn btn-secondary btn-sm btn-full" id="browser-notif-btn" onclick="requestBrowserNotif()">
+              Enable browser alerts
+            </button>
+            <p class="browser-notif-status" id="browser-notif-status">
+              Shows OS alerts even when this tab is minimised
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ── Toast container ─────────────────────────────────────────── -->
+<div class="toast-container" id="toast-container"></div>
+
+<!-- ── Main ────────────────────────────────────────────────────── -->
+<main class="main-content">
+
+  <!-- Steps -->
+  <div class="steps">
+    <div class="step-item active" id="step-1"><span class="step-num">1</span>Upload Data</div>
+    <div class="step-item" id="step-2"><span class="step-num">2</span>Select Sensors</div>
+    <div class="step-item" id="step-3"><span class="step-num">3</span>Review Anomalies</div>
+  </div>
+
+  <!-- ── Step 1: Upload ──────────────────────────────────────── -->
+  <section id="upload-section">
+    <div class="card">
+      <div class="card-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Load Telemetry Data
+      </div>
+
+      <div id="upload-banner" class="banner info hidden"></div>
+
+      <label class="upload-zone" id="upload-zone">
+        <input type="file" id="file-input" accept=".csv">
+        <span class="upload-icon">📡</span>
+        <h3>Drop a CSV file here, or click to browse</h3>
+        <p>
+          Columns = sensor readings &nbsp;·&nbsp; Rows = timestamped readings<br>
+          Any CSV format — no pre-processing needed
+        </p>
+      </label>
+
+      <div class="upload-divider">or</div>
+
+      <button class="btn btn-secondary btn-full" id="demo-btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+        Load Demo Data &nbsp;·&nbsp; 600 readings · 7 sensors · 5 injected anomalies
+      </button>
+
+      <div class="upload-divider">or</div>
+
+      <button class="btn btn-secondary btn-full" id="live-toggle-btn" onclick="toggleLivePanel()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M5 12.55a11 11 0 0114.08 0"/><path d="M1.42 9a16 16 0 0121.16 0"/>
+          <path d="M8.53 16.11a6 6 0 016.95 0"/><circle cx="12" cy="20" r="1"/>
+        </svg>
+        Connect Live Feed
+      </button>
+
+      <div class="live-feed-panel hidden" id="live-feed-panel">
+        <div class="tab-group">
+          <button class="tab-btn active" id="tab-satnogs" onclick="selectLiveTab('satnogs')">SatNOGS</button>
+          <button class="tab-btn" id="tab-url"    onclick="selectLiveTab('url')">Custom URL</button>
+          <button class="tab-btn" id="tab-demo"   onclick="selectLiveTab('demo')">▶ Simulate</button>
+        </div>
+
+        <!-- SatNOGS -->
+        <div id="source-satnogs">
+          <span class="field-label">NORAD Catalog Number</span>
+          <input type="text" id="norad-input" placeholder="e.g. 39444">
+          <div style="margin-top:0.65rem">
+            <div class="notif-sub-title">Quick-fill examples</div>
+            <div class="sat-examples">
+              <span class="sat-chip" onclick="fillNorad('39444')">39444 · FUNcube-1</span>
+              <span class="sat-chip" onclick="fillNorad('46489')">46489 · MEZNSAT</span>
+              <span class="sat-chip" onclick="fillNorad('40908')">40908 · LilacSat-2</span>
+            </div>
+          </div>
+          <p class="text-sm text-muted" style="margin-top:0.6rem">
+            Free, no API key required.
+            Browse at <code style="font-size:0.78rem;color:var(--muted)">db.satnogs.org/satellites</code>
+          </p>
+        </div>
+
+        <!-- Custom URL -->
+        <div id="source-url" class="hidden">
+          <span class="field-label">Data URL</span>
+          <input type="text" id="live-url-input" placeholder="https://example.com/telemetry.csv">
+          <div class="live-form-row" style="margin-top:0.1rem">
+            <div>
+              <span class="field-label">Format</span>
+              <select id="live-format">
+                <option value="csv">CSV</option>
+                <option value="json">JSON array</option>
+              </select>
+            </div>
+            <div>
+              <span class="field-label">Poll every</span>
+              <select id="poll-interval">
+                <option value="30">30 seconds</option>
+                <option value="60" selected>1 minute</option>
+                <option value="300">5 minutes</option>
+                <option value="600">10 minutes</option>
+              </select>
+            </div>
+          </div>
+          <span class="field-label">API Key (optional)</span>
+          <input type="password" id="live-api-key" placeholder="Sent as Bearer token">
+        </div>
+
+        <!-- Demo simulation -->
+        <div id="source-demo" class="hidden">
+          <div class="banner info" style="margin-top:0;margin-bottom:0.875rem;font-size:0.81rem">
+            Streams the built-in sample dataset in real time — no connection needed.
+            Anomalies appear partway through so you can watch the dashboard update and test alerts.
+          </div>
+          <div class="live-form-row">
+            <div>
+              <span class="field-label">Speed</span>
+              <select id="demo-speed">
+                <option value="5">Fast (5 s)</option>
+                <option value="10" selected>Normal (10 s)</option>
+                <option value="20">Slow (20 s)</option>
+              </select>
+            </div>
+            <div>
+              <span class="field-label">Rows per batch</span>
+              <select id="demo-chunk">
+                <option value="10">10 rows</option>
+                <option value="25" selected>25 rows</option>
+                <option value="50">50 rows</option>
+              </select>
+            </div>
+          </div>
+          <p class="text-sm text-muted" style="margin-top:0.65rem">
+            Tip: open the 🔔 menu and enable alerts first so you see toasts fire when anomalies arrive.
+          </p>
+        </div>
+
+        <!-- SatNOGS poll interval (hidden for URL and demo) -->
+        <div id="satnogs-interval" style="margin-top:0.75rem">
+          <span class="field-label">Poll every</span>
+          <select id="poll-interval-satnogs">
+            <option value="60">1 minute</option>
+            <option value="300" selected>5 minutes</option>
+            <option value="600">10 minutes</option>
+          </select>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="connect-btn" onclick="connectLiveFeed()" style="margin-top:1rem">
+          Connect &amp; Start Monitoring
+        </button>
+        <div id="live-connect-banner" class="banner hidden" style="margin-top:0.75rem;margin-bottom:0"></div>
+      </div>
+
+      <p style="margin-top:1.25rem;font-size:0.78rem;color:var(--muted);line-height:1.55">
+        <strong style="color:var(--text);font-weight:600">How it works:</strong>
+        Trains on the first 70% of your data as a normal baseline, then flags unusual readings in the remaining 30%.
+        Uses an Isolation Forest — no manual thresholds needed.
+      </p>
+    </div>
+  </section>
+
+  <!-- ── Step 2: Column selector ────────────────────────────── -->
+  <section id="columns-section" class="hidden">
+    <div class="card">
+      <div class="card-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Data Overview
+      </div>
+      <div class="stat-row" style="grid-template-columns:repeat(3,1fr);margin-bottom:0">
+        <div class="stat-box">
+          <div class="stat-label">Total rows</div>
+          <div class="stat-value accent" id="rows-count">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Columns</div>
+          <div class="stat-value accent" id="cols-count">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Timestamp column</div>
+          <div class="stat-value" style="font-size:0.95rem;font-weight:600;padding-top:0.2rem" id="ts-col">—</div>
+        </div>
+      </div>
+      <div class="preview-table-wrap" id="preview-table-wrap"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+        Select Sensors to Monitor
+      </div>
+      <p class="text-sm text-muted" style="margin-bottom:0.875rem">
+        All numeric columns are pre-selected. Deselect any that aren't sensor readings (e.g., row IDs).
+      </p>
+      <div class="column-grid" id="column-grid"></div>
+    </div>
+
+    <div style="display:flex;gap:0.6rem;justify-content:flex-end;margin-bottom:2rem">
+      <button class="btn btn-secondary" id="back-btn">← Back</button>
+      <button class="btn btn-primary" id="analyze-btn" style="min-width:195px">
+        Run Anomaly Detection
+      </button>
+    </div>
+  </section>
+
+  <!-- ── Step 3: Dashboard ───────────────────────────────────── -->
+  <section id="dashboard-section" class="hidden">
+
+    <div class="live-controls hidden" id="live-controls">
+      <span class="live-badge"><span class="live-dot"></span>Live</span>
+      <span class="live-status" id="live-status-text">Connecting…</span>
+      <button class="btn btn-secondary btn-sm" id="live-pause-btn" onclick="toggleLivePause()">⏸ Pause</button>
+      <button class="btn btn-danger btn-sm" onclick="stopLiveFeed()">Stop</button>
+    </div>
+
+    <div id="overall-status" class="banner info hidden"></div>
+
+    <div class="stat-row">
+      <div class="stat-box"><div class="stat-label">Total readings</div><div class="stat-value accent" id="stat-total">—</div></div>
+      <div class="stat-box"><div class="stat-label">Anomalies found</div><div class="stat-value red" id="stat-anomalies">—</div></div>
+      <div class="stat-box"><div class="stat-label">High severity</div><div class="stat-value red" id="stat-high">—</div></div>
+      <div class="stat-box"><div class="stat-label">Medium severity</div><div class="stat-value yellow" id="stat-medium">—</div></div>
+      <div class="stat-box"><div class="stat-label">Low severity</div><div class="stat-value accent" id="stat-low">—</div></div>
+      <div class="stat-box"><div class="stat-label">Sensors monitored</div><div class="stat-value green" id="stat-sensors">—</div></div>
+    </div>
+
+    <div class="chart-section">
+      <div class="section-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Sensor Timelines
+        <span class="text-sm text-muted" style="font-weight:400;margin-left:0.25rem">blue = normal &nbsp;·&nbsp; red = anomaly</span>
+      </div>
+      <div id="charts-container"></div>
+    </div>
+
+    <div class="section-title">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      Flagged Anomalies
+      <span class="text-sm text-muted" style="font-weight:400;margin-left:0.25rem">click "Why flagged?" for a plain-English explanation</span>
+    </div>
+
+    <div class="anomaly-list" id="anomaly-list"></div>
+
+    <div style="margin-top:1.75rem;padding:0.875rem 1rem;background:var(--surface);border:1px solid var(--border-sub);border-radius:var(--radius);font-size:0.78rem;color:var(--muted);line-height:1.6">
+      <strong style="color:var(--text)">How anomaly detection works:</strong>
+      The model trained on the first 70% of your data to learn what "normal" looks like for each sensor in combination.
+      Severity is based on how far outside that learned envelope each reading falls.
+      Use "Mark false alarm" to dismiss readings you know are expected — this helps you calibrate future runs.
+    </div>
+  </section>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>

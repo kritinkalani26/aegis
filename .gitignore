@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# Logs & local server artefacts
+server.log
+*.log
+
+# Claude Code local settings
+.claude/
+
+# Environment / secrets (never commit these)
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
